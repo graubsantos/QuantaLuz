@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="h-full bg-slate-100">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>QuantaLuz - Simulador de Consumo Elétrico</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        * {
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        input, select {
+            user-select: text;
+        }
+
+        /* Scrollbar oculta para carrossel fluido */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Range Slider MD3 */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+            width: 100%;
+        }
+        input[type=range]:focus {
+            outline: none;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 8px;
+            cursor: pointer;
+            background: linear-gradient(90deg, #3B82F6 0%, #F59E0B 55%, #EF4444 100%);
+            border-radius: 99px;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            height: 22px;
+            width: 22px;
+            border-radius: 50%;
+            background: #0F172A;
+            border: 3px solid #FFFFFF;
+            cursor: pointer;
+            -webkit-appearance: none;
+            margin-top: -7px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.28);
+            transition: transform 0.15s ease, background 0.15s ease;
+        }
+        input[type=range]:active::-webkit-slider-thumb {
+            transform: scale(1.2);
+            background: #F59E0B;
+        }
+
+        /* Bottom Sheet */
+        .bottom-sheet {
+            transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.22s ease;
+        }
+        .bottom-sheet.hidden-sheet {
+            transform: translateY(100%);
+            pointer-events: none;
+            opacity: 0;
+        }
+    </style>
+</head>
+<body class="h-full text-slate-800 antialiased flex justify-center items-center">
+
+    <!-- Container Mobile-First -->
+    <div class="w-full max-w-md h-full sm:h-[92vh] sm:rounded-[2.5rem] bg-slate-50 border-0 sm:border-8 sm:border-slate-800 shadow-2xl flex flex-col relative overflow-hidden">
+
+        <!-- Cabeçalho Compacto -->
+        <header class="bg-slate-900 text-white px-4 py-3.5 flex items-center justify-between shrink-0 z-20">
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center">
+                    <i data-lucide="zap" class="w-4 h-4 fill-slate-950"></i>
+                </div>
+                <span class="text-base font-extrabold tracking-tight">QuantaLuz</span>
+            </div>
+
+            <button onclick="openTariffModal()" class="px-3 py-1.5 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-100 flex items-center gap-1.5 transition-all active:scale-95">
+                <span id="headerFlagDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                <span id="headerRateLabel">R$ 0,85/kWh • Verde</span>
+            </button>
+        </header>
+
+        <!-- Conteúdo Principal Rolável -->
+        <main class="flex-1 overflow-y-auto px-4 pt-3.5 pb-28 space-y-4">
+
+            <!-- Carrossel Horizontal de Cômodos Pré-configurados -->
+            <section>
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Cômodos</span>
+                    <button onclick="clearAll()" class="text-[11px] font-semibold text-slate-400 hover:text-rose-500">Limpar</button>
+                </div>
+                <div id="roomCarousel" class="flex flex-nowrap overflow-x-auto gap-2.5 pb-2 px-4 -mx-4 no-scrollbar cursor-grab active:cursor-grabbing">
+                    <button id="chip-all" onclick="applyPreset('all')" class="preset-chip shrink-0 whitespace-nowrap px-3.5 py-2 rounded-2xl bg-slate-900 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all">
+                        <span>🏠</span> Casa Completa
+                    </button>
+                    <button id="chip-quarto" onclick="applyPreset('quarto')" class="preset-chip shrink-0 whitespace-nowrap px-3.5 py-2 rounded-2xl bg-white border border-slate-200 text-slate-700 text-xs font-medium flex items-center gap-1.5 transition-all">
+                        <span>🛏️</span> Quarto
+                    </button>
+                    <button id="chip-cozinha" onclick="applyPreset('cozinha')" class="preset-chip shrink-0 whitespace-nowrap px-3.5 py-2 rounded-2xl bg-white border border-slate-200 text-slate-700 text-xs font-medium flex items-center gap-1.5 transition-all">
+                        <span>🍳</span> Cozinha
+                    </button>
+                    <button id="chip-sala" onclick="applyPreset('sala')" class="preset-chip shrink-0 whitespace-nowrap px-3.5 py-2 rounded-2xl bg-white border border-slate-200 text-slate-700 text-xs font-medium flex items-center gap-1.5 transition-all">
+                        <span>🛋️</span> Sala
+                    </button>
+                    <button id="chip-banheiro" onclick="applyPreset('banheiro')" class="preset-chip shrink-0 whitespace-nowrap px-3.5 py-2 rounded-2xl bg-white border border-slate-200 text-slate-700 text-xs font-medium flex items-center gap-1.5 transition-all">
+                        <span>🚿</span> Banheiro & Lavanderia
+                    </button>
+                </div>
+            </section>
+
+            <!-- Vilão do Consumo + Gráfico Rosca Compacto -->
+            <section class="bg-white rounded-3xl p-4 border border-slate-200 shadow-xs">
+                <div class="flex items-center gap-3.5">
+                    <div class="relative w-24 h-24 shrink-0">
+                        <canvas id="villainChart"></canvas>
+                        <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                            <span id="villainPctCenter" class="text-sm font-black text-rose-600 font-mono">0%</span>
+                        </div>
+                    </div>
+
+                    <div class="flex-1 min-w-0">
+                        <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 text-[10px] font-extrabold uppercase tracking-wider">
+                            <i data-lucide="flame" class="w-3 h-3"></i> Vilão do Consumo
+                        </div>
+                        <h2 id="villainName" class="text-sm font-extrabold text-slate-900 truncate mt-1">--</h2>
+                        <p id="villainStats" class="text-xs font-semibold text-slate-500 font-mono mt-0.5">0 kWh • R$ 0,00</p>
+                        <p id="villainShareLabel" class="text-[11px] font-bold text-rose-600 mt-0.5">0% do total</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Cabeçalho da Lista de Aparelhos -->
+            <div class="flex items-center justify-between pt-1">
+                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Aparelhos (<span id="applianceCount">0</span>)</span>
+                <button onclick="openAddModal()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold flex items-center gap-1 shadow-xs active:scale-95 transition-all">
+                    <i data-lucide="plus" class="w-3.5 h-3.5 stroke-[2.5]"></i> Adicionar Aparelho
+                </button>
+            </div>
+
+            <!-- Lista de Aparelhos -->
+            <section id="applianceList" class="space-y-3"></section>
+
+            <!-- Dicas Curtas de Eficiência -->
+            <section class="pt-1">
+                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-2">Dicas Rápidas</span>
+                <div class="flex overflow-x-auto gap-2.5 pb-2 px-4 -mx-4 no-scrollbar">
+                    <div class="shrink-0 w-60 bg-white p-3 rounded-2xl border border-slate-200 text-xs text-slate-600">
+                        <span class="font-bold text-slate-900 block mb-0.5">❄️ Ar-Condicionado</span>
+                        Ajuste para 23°C e limpe os filtros mensalmente para poupar o compressor.
+                    </div>
+                    <div class="shrink-0 w-60 bg-white p-3 rounded-2xl border border-slate-200 text-xs text-slate-600">
+                        <span class="font-bold text-slate-900 block mb-0.5">🚿 Chuveiro Elétrico</span>
+                        A chave na posição Verão reduz o consumo em cerca de 30%.
+                    </div>
+                    <div class="shrink-0 w-60 bg-white p-3 rounded-2xl border border-slate-200 text-xs text-slate-600">
+                        <span class="font-bold text-slate-900 block mb-0.5">🧊 Vedação da Geladeira</span>
+                        Prenda uma folha na porta; se escorregar, troque a borracha.
+                    </div>
+                    <div class="shrink-0 w-60 bg-white p-3 rounded-2xl border border-slate-200 text-xs text-slate-600">
+                        <span class="font-bold text-slate-900 block mb-0.5">⚡ Norma NBR 5410</span>
+                        Cabos bem dimensionados evitam aquecimento e desperdício de energia.
+                    </div>
+                </div>
+            </section>
+
+        </main>
+
+        <!-- Barra Flutuante Inferior -->
+        <footer class="absolute bottom-0 left-0 right-0 bg-slate-900 text-white px-5 py-3.5 border-t border-slate-800 flex items-center justify-between z-30">
+            <div>
+                <div class="text-[10px] font-semibold text-slate-400 uppercase">Estimativa Mensal</div>
+                <div class="flex items-baseline gap-1.5">
+                    <span id="barTotalCost" class="text-xl font-black font-mono text-amber-400">R$ 0,00</span>
+                    <span id="barTotalKwh" class="text-xs font-bold text-slate-300 font-mono">• 0 kWh</span>
+                </div>
+            </div>
+
+            <button onclick="toggleBillSheet()" class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs rounded-2xl flex items-center gap-1.5 shadow-md active:scale-95 transition-all">
+                <span>Ver Fatura</span>
+                <i data-lucide="receipt" class="w-4 h-4"></i>
+            </button>
+        </footer>
+
+        <!-- Bottom Sheet: Fatura Fictícia QuantaLuz -->
+        <div id="billSheet" class="bottom-sheet hidden-sheet absolute inset-0 bg-slate-900/60 backdrop-blur-xs z-40 flex flex-col justify-end">
+            <div class="bg-white rounded-t-[2rem] max-h-[88%] flex flex-col shadow-2xl overflow-hidden">
+                <div class="w-full flex justify-center py-2.5 cursor-pointer" onclick="toggleBillSheet()">
+                    <div class="w-10 h-1.5 rounded-full bg-slate-300"></div>
+                </div>
+
+                <div class="px-5 pb-3 border-b border-slate-100 flex items-center justify-between">
+                    <h3 class="text-sm font-extrabold text-slate-900">Fatura Fictícia QuantaLuz</h3>
+                    <button onclick="toggleBillSheet()" class="w-7 h-7 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <div class="p-5 overflow-y-auto space-y-4 text-xs">
+                    <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2.5 font-mono">
+                        <div class="flex justify-between text-slate-600">
+                            <span>Consumo Ativo:</span>
+                            <span id="sheetKwh" class="font-bold text-slate-900">0,0 kWh</span>
+                        </div>
+                        <div class="flex justify-between text-slate-600">
+                            <span>Energia Base:</span>
+                            <span id="sheetBaseCost" class="text-slate-900">R$ 0,00</span>
+                        </div>
+                        <div class="flex justify-between text-slate-600">
+                            <span>Bandeira (<span id="sheetFlagName">Verde</span>):</span>
+                            <span id="sheetFlagCost" class="text-slate-900">R$ 0,00</span>
+                        </div>
+                        <div class="flex justify-between text-slate-600 border-b border-slate-200 pb-2.5">
+                            <span>Tributos (<span id="sheetTaxPct">22</span>%):</span>
+                            <span id="sheetTaxesCost" class="text-slate-900">R$ 0,00</span>
+                        </div>
+                        <div class="flex justify-between items-center pt-1 font-sans">
+                            <span class="font-extrabold text-slate-900">TOTAL FATURA:</span>
+                            <span id="sheetTotal" class="text-lg font-black font-mono text-amber-600">R$ 0,00</span>
+                        </div>
+                    </div>
+
+                    <!-- Comparador com Conta Real -->
+                    <div class="bg-blue-50/70 p-3.5 rounded-2xl border border-blue-100 space-y-2">
+                        <label for="realBillInput" class="block font-bold text-slate-800">Comparar com sua conta real (R$):</label>
+                        <input type="number" id="realBillInput" placeholder="Ex: 240,00" step="0.01"
+                            class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <div id="compResult" class="hidden p-2.5 rounded-xl font-semibold text-[11px]"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: Tarifa & Bandeira -->
+        <div id="tariffModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+            <div class="bg-white rounded-3xl max-w-xs w-full p-5 shadow-2xl space-y-3.5 text-xs">
+                <div class="flex justify-between items-center">
+                    <h3 class="text-sm font-extrabold text-slate-900">Tarifa e Bandeira</h3>
+                    <button onclick="closeTariffModal()" class="text-slate-400 hover:text-slate-600">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-slate-600 mb-1">Tarifa Base (R$/kWh)</label>
+                    <input type="number" id="kwhInput" step="0.01" value="0.85"
+                        class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800">
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-slate-600 mb-1">Bandeira Tarifária</label>
+                    <select id="flagSelect" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800">
+                        <option value="0" data-name="Verde" data-color="bg-emerald-400">Verde (+R$ 0,00)</option>
+                        <option value="0.01885" data-name="Amarela" data-color="bg-amber-400">Amarela (+R$ 0,01885)</option>
+                        <option value="0.04463" data-name="Vermelha 1" data-color="bg-rose-500">Vermelha 1 (+R$ 0,04463)</option>
+                        <option value="0.07877" data-name="Vermelha 2" data-color="bg-rose-600">Vermelha 2 (+R$ 0,07877)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-slate-600 mb-1">Tributos Estimados (%)</label>
+                    <input type="number" id="taxInput" value="22" min="0" max="50"
+                        class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800">
+                </div>
+
+                <button onclick="saveTariffConfig()" class="w-full py-2.5 bg-slate-900 text-white font-bold rounded-xl">
+                    Salvar
+                </button>
+            </div>
+        </div>
+
+        <!-- Modal: + Adicionar Aparelho (Catálogo ou Personalizado) -->
+        <div id="addModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+            <div class="bg-white rounded-3xl max-w-xs w-full p-5 shadow-2xl space-y-3 text-xs">
+                <div class="flex justify-between items-center">
+                    <h3 class="text-sm font-extrabold text-slate-900">Adicionar Aparelho</h3>
+                    <button onclick="closeAddModal()" class="text-slate-400 hover:text-slate-600">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Abas Catálogo / Personalizado -->
+                <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl">
+                    <button type="button" id="tabCatalog" onclick="switchAddTab('catalog')" class="py-1.5 rounded-lg bg-white text-slate-900 font-bold shadow-2xs">Catálogo</button>
+                    <button type="button" id="tabCustom" onclick="switchAddTab('custom')" class="py-1.5 rounded-lg text-slate-500 font-semibold">Personalizado</button>
+                </div>
+
+                <!-- Aba 1: Catálogo Pré-definido -->
+                <div id="catalogPane" class="space-y-1.5 max-h-64 overflow-y-auto pr-1"></div>
+
+                <!-- Aba 2: Formulário Personalizado -->
+                <form id="customPane" onsubmit="saveCustomAppliance(event)" class="hidden space-y-2.5">
+                    <div>
+                        <label class="block font-semibold text-slate-600 mb-1">Modo de Cálculo</label>
+                        <select id="customCalcType" onchange="toggleCustomInputs()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800">
+                            <option value="minutes">Minutos/dia (Uso rápido)</option>
+                            <option value="hours">Horas/dia (Uso contínuo)</option>
+                            <option value="cycle">Ciclos/mês (Lavadora PBE)</option>
+                            <option value="fridge">Contínuo kWh/mês (Geladeira)</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block font-semibold text-slate-600 mb-1">Nome</label>
+                        <input type="text" id="customName" required placeholder="Ex: Secador de Cabelo"
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium">
+                    </div>
+
+                    <div id="customWattsBox">
+                        <label class="block font-semibold text-slate-600 mb-1">Potência (Watts)</label>
+                        <input type="number" id="customPower" min="1" max="15000" value="1200"
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                    </div>
+
+                    <div id="customCycleBox" class="hidden">
+                        <label class="block font-semibold text-slate-600 mb-1">Consumo por Ciclo (kWh/ciclo)</label>
+                        <input type="number" id="customKwhCycle" step="0.01" min="0.05" max="5" value="0.35"
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                    </div>
+
+                    <div id="customFridgeBox" class="hidden">
+                        <label class="block font-semibold text-slate-600 mb-1">Média Mensal PBE (kWh/mês)</label>
+                        <input type="number" id="customMonthlyKwh" step="0.5" min="5" max="200" value="36"
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                    </div>
+
+                    <div id="customUsageBox">
+                        <label id="customUsageLabel" class="block font-semibold text-slate-600 mb-1">Minutos por dia</label>
+                        <input type="number" id="customUsageVal" step="1" min="1" max="1440" value="15"
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
+                    </div>
+
+                    <button type="submit" class="w-full py-2.5 bg-amber-500 text-slate-950 font-extrabold rounded-xl">
+                        Adicionar
+                    </button>
+                </form>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // Catálogo PBE/Inmetro com 5 tipos de cálculo: 'cycle', 'minutes', 'hours', 'ac', 'fridge'
+        const CATALOG = [
+            { key: 'chuveiro', name: 'Chuveiro Elétrico', type: 'minutes', power: 5500, minutes: 15, icon: 'shower-head', room: 'banheiro' },
+            { key: 'lavadora', name: 'Lavadora de Roupas 12kg', type: 'cycle', kwhPerCycle: 0.35, cycles: 12, icon: 'washing-machine', room: 'banheiro' },
+            { key: 'lava_seca', name: 'Lava e Seca', type: 'cycle', kwhPerCycle: 1.15, cycles: 10, icon: 'washing-machine', room: 'banheiro' },
+            { key: 'geladeira', name: 'Geladeira Frost Free Duplex', type: 'fridge', monthlyKwh: 36, icon: 'refrigerator', room: 'cozinha' },
+            { key: 'airfryer', name: 'Air Fryer', type: 'minutes', power: 1500, minutes: 20, icon: 'flame', room: 'cozinha' },
+            { key: 'microondas', name: 'Micro-ondas', type: 'minutes', power: 1200, minutes: 10, icon: 'microwave', room: 'cozinha' },
+            { key: 'cafeteira', name: 'Cafeteira Elétrica', type: 'minutes', power: 800, minutes: 15, icon: 'coffee', room: 'cozinha' },
+            { key: 'ferro', name: 'Ferro de Passar', type: 'minutes', power: 1000, minutes: 15, icon: 'shirt', room: 'banheiro' },
+            { key: 'ac_9k', name: 'Ar-Condicionado 9.000 BTUs', type: 'ac', kwhPerHour: 0.55, hours: 8, icon: 'snowflake', room: 'quarto' },
+            { key: 'ac_12k', name: 'Ar-Condicionado 12.000 BTUs', type: 'ac', kwhPerHour: 0.75, hours: 6, icon: 'snowflake', room: 'sala' },
+            { key: 'tv', name: 'Smart TV 55"', type: 'hours', power: 140, hours: 5, icon: 'tv', room: 'sala' },
+            { key: 'pc', name: 'Computador / Notebook', type: 'hours', power: 180, hours: 6, icon: 'monitor', room: 'quarto' },
+            { key: 'ventilador', name: 'Ventilador de Mesa', type: 'hours', power: 80, hours: 8, icon: 'fan', room: 'quarto' },
+            { key: 'led', name: 'Iluminação LED (Conjunto)', type: 'hours', power: 45, hours: 6, icon: 'lightbulb', room: 'sala' }
+        ];
+
+        const ROOM_KEYS = {
+            all: ['chuveiro', 'geladeira', 'ac_9k', 'lavadora', 'airfryer', 'tv'],
+            quarto: ['ac_9k', 'pc', 'ventilador'],
+            cozinha: ['geladeira', 'airfryer', 'microondas', 'cafeteira'],
+            sala: ['ac_12k', 'tv', 'led'],
+            banheiro: ['chuveiro', 'lavadora', 'ferro']
+        };
+
+        let state = {
+            kwhPrice: 0.85,
+            tariffFlag: 0,
+            flagName: 'Verde',
+            taxRate: 22,
+            realBill: 0,
+            activePreset: 'all',
+            appliances: []
+        };
+
+        let chartInstance = null;
+
+        function createApplianceFromCatalog(item) {
+            return {
+                ...item,
+                id: item.key + '_' + Math.random().toString(36).slice(2, 7)
+            };
+        }
+
+        // Cálculo mensal em kWh por categoria
+        function getMonthlyKwh(app) {
+            if (app.type === 'cycle') {
+                return app.cycles * app.kwhPerCycle;
+            }
+            if (app.type === 'minutes') {
+                return (app.power * (app.minutes / 60) * 30) / 1000;
+            }
+            if (app.type === 'ac') {
+                return app.kwhPerHour * app.hours * 30;
+            }
+            if (app.type === 'fridge') {
+                return app.monthlyKwh;
+            }
+            // 'hours'
+            return (app.power * app.hours * 30) / 1000;
+        }
+
+        function formatBRL(val) {
+            return val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        }
+
+        function formatNum(val, dec = 1) {
+            return val.toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            enableCarouselDrag();
+            populateCatalogModal();
+            applyPreset('all');
+
+            document.getElementById('realBillInput').addEventListener('input', (e) => {
+                state.realBill = parseFloat(e.target.value) || 0;
+                updateComparison();
+            });
+        });
+
+        // Permite arrastar o carrossel de cômodos também com o mouse no desktop
+        function enableCarouselDrag() {
+            const slider = document.getElementById('roomCarousel');
+            let isDown = false, startX, scrollLeft;
+
+            slider.addEventListener('mousedown', (e) => {
+                isDown = true;
+                startX = e.pageX - slider.offsetLeft;
+                scrollLeft = slider.scrollLeft;
+            });
+            slider.addEventListener('mouseleave', () => { isDown = false; });
+            slider.addEventListener('mouseup', () => { isDown = false; });
+            slider.addEventListener('mousemove', (e) => {
+                if (!isDown) return;
+                e.preventDefault();
+                const x = e.pageX - slider.offsetLeft;
+                slider.scrollLeft = scrollLeft - (x - startX) * 1.5;
+            });
+        }
+
+        function applyPreset(presetKey) {
+            state.activePreset = presetKey;
+
+            document.querySelectorAll('.preset-chip').forEach(chip => {
+                chip.className = "preset-chip shrink-0 whitespace-nowrap px-3.5 py-2 rounded-2xl bg-white border border-slate-200 text-slate-700 text-xs font-medium flex items-center gap-1.5 transition-all";
+            });
+            const active = document.getElementById('chip-' + presetKey);
+            if (active) {
+                active.className = "preset-chip shrink-0 whitespace-nowrap px-3.5 py-2 rounded-2xl bg-slate-900 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all";
+            }
+
+            const keys = ROOM_KEYS[presetKey] || [];
+            state.appliances = keys.map(k => {
+                const found = CATALOG.find(c => c.key === k);
+                return createApplianceFromCatalog(found);
+            });
+
+            render();
+        }
+
+        function clearAll() {
+            state.appliances = [];
+            render();
+        }
+
+        function render() {
+            renderList();
+            updateTotals();
+            lucide.createIcons();
+        }
+
+        function renderList() {
+            const listEl = document.getElementById('applianceList');
+            document.getElementById('applianceCount').innerText = state.appliances.length;
+
+            if (state.appliances.length === 0) {
+                listEl.innerHTML = `
+                    <div class="py-10 text-center bg-white rounded-3xl border border-dashed border-slate-300">
+                        <p class="text-xs font-bold text-slate-500">Nenhum aparelho selecionado</p>
+                        <p class="text-[11px] text-slate-400 mt-1">Escolha um cômodo acima ou adicione um aparelho.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const effectiveRate = (state.kwhPrice + state.tariffFlag) * (1 + state.taxRate / 100);
+
+            listEl.innerHTML = state.appliances.map(app => {
+                const kwh = getMonthlyKwh(app);
+                const cost = kwh * effectiveRate;
+
+                let specText = '';
+                let controlHtml = '';
+
+                if (app.type === 'cycle') {
+                    specText = `${formatNum(app.kwhPerCycle, 2)} kWh/ciclo • PBE/Inmetro`;
+                    controlHtml = `
+                        <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200/80 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[11px] font-semibold text-slate-500">Uso mensal</span>
+                                <span class="text-xs font-black text-slate-900 bg-amber-300/90 px-2.5 py-0.5 rounded-lg font-mono">
+                                    ${app.cycles} ${app.cycles === 1 ? 'ciclo/mês' : 'ciclos/mês'}
+                                </span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button onclick="stepValue('${app.id}', -1)" class="w-8 h-7 rounded-lg bg-white border border-slate-200 text-slate-800 font-bold text-xs active:scale-95">-1</button>
+                                <input type="range" min="1" max="30" step="1" value="${app.cycles}" oninput="setValue('${app.id}', this.value)">
+                                <button onclick="stepValue('${app.id}', 1)" class="w-8 h-7 rounded-lg bg-white border border-slate-200 text-slate-800 font-bold text-xs active:scale-95">+1</button>
+                            </div>
+                            <div class="flex justify-between text-[9px] font-mono text-slate-400 px-1">
+                                <span>1</span><span>10</span><span>20</span><span>30 ciclos</span>
+                            </div>
+                        </div>
+                    `;
+                } else if (app.type === 'minutes') {
+                    specText = `${app.power} W`;
+                    controlHtml = `
+                        <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200/80 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[11px] font-semibold text-slate-500">Uso diário</span>
+                                <span class="text-xs font-black text-slate-900 bg-amber-300/90 px-2.5 py-0.5 rounded-lg font-mono">
+                                    ${app.minutes} min/dia
+                                </span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button onclick="stepValue('${app.id}', -5)" class="px-2 h-7 rounded-lg bg-white border border-slate-200 text-slate-800 font-bold text-[11px] active:scale-95">-5m</button>
+                                <input type="range" min="5" max="90" step="5" value="${app.minutes}" oninput="setValue('${app.id}', this.value)">
+                                <button onclick="stepValue('${app.id}', 5)" class="px-2 h-7 rounded-lg bg-white border border-slate-200 text-slate-800 font-bold text-[11px] active:scale-95">+5m</button>
+                            </div>
+                            <div class="flex justify-between text-[9px] font-mono text-slate-400 px-1">
+                                <span>5m</span><span>30m</span><span>60m</span><span>90m</span>
+                            </div>
+                        </div>
+                    `;
+                } else if (app.type === 'fridge') {
+                    specText = `Contínuo 24h • Média PBE/Inmetro`;
+                    controlHtml = `
+                        <div class="bg-emerald-50/70 px-3 py-2 rounded-2xl border border-emerald-100 flex items-center justify-between text-[11px] text-emerald-900">
+                            <span class="font-medium">Operação contínua (termostato)</span>
+                            <span class="font-bold font-mono">${formatNum(app.monthlyKwh, 0)} kWh/mês</span>
+                        </div>
+                    `;
+                } else {
+                    // 'hours' ou 'ac'
+                    specText = app.type === 'ac'
+                        ? `${formatNum(app.kwhPerHour, 2)} kWh/h • Média Inmetro`
+                        : `${app.power} W`;
+                    controlHtml = `
+                        <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200/80 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[11px] font-semibold text-slate-500">Uso diário</span>
+                                <span class="text-xs font-black text-slate-900 bg-amber-300/90 px-2.5 py-0.5 rounded-lg font-mono">
+                                    ${formatNum(app.hours, 1)} h/dia
+                                </span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button onclick="stepValue('${app.id}', -0.5)" class="px-2 h-7 rounded-lg bg-white border border-slate-200 text-slate-800 font-bold text-[11px] active:scale-95">-0.5h</button>
+                                <input type="range" min="0.5" max="24" step="0.5" value="${app.hours}" oninput="setValue('${app.id}', this.value)">
+                                <button onclick="stepValue('${app.id}', 0.5)" class="px-2 h-7 rounded-lg bg-white border border-slate-200 text-slate-800 font-bold text-[11px] active:scale-95">+0.5h</button>
+                            </div>
+                            <div class="flex justify-between text-[9px] font-mono text-slate-400 px-1">
+                                <span>0.5h</span><span>8h</span><span>16h</span><span>24h</span>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                return `
+                    <div class="bg-white rounded-3xl p-4 border border-slate-200 shadow-xs space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-800 flex items-center justify-center shrink-0">
+                                    <i data-lucide="${app.icon || 'zap'}" class="w-4 h-4"></i>
+                                </div>
+                                <div class="min-w-0">
+                                    <h4 class="text-xs font-extrabold text-slate-900 truncate">${app.name}</h4>
+                                    <p class="text-[10px] text-slate-400 font-medium">${specText}</p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-2 shrink-0">
+                                <div class="text-right">
+                                    <div class="text-xs font-black text-slate-900 font-mono">${formatBRL(cost)}</div>
+                                    <div class="text-[10px] font-semibold text-slate-400 font-mono">${formatNum(kwh, 1)} kWh</div>
+                                </div>
+                                <button onclick="removeAppliance('${app.id}')" class="p-1 text-slate-300 hover:text-rose-500 transition-colors">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+                        ${controlHtml}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function setValue(id, rawVal) {
+            const app = state.appliances.find(a => a.id === id);
+            if (!app) return;
+            const val = parseFloat(rawVal);
+
+            if (app.type === 'cycle') app.cycles = Math.max(1, Math.min(30, Math.round(val)));
+            else if (app.type === 'minutes') app.minutes = Math.max(5, Math.min(90, Math.round(val)));
+            else if (app.type === 'hours' || app.type === 'ac') app.hours = Math.max(0.5, Math.min(24, val));
+
+            render();
+        }
+
+        function stepValue(id, delta) {
+            const app = state.appliances.find(a => a.id === id);
+            if (!app) return;
+
+            if (app.type === 'cycle') setValue(id, app.cycles + delta);
+            else if (app.type === 'minutes') setValue(id, app.minutes + delta);
+            else if (app.type === 'hours' || app.type === 'ac') setValue(id, +(app.hours + delta).toFixed(1));
+        }
+
+        function removeAppliance(id) {
+            state.appliances = state.appliances.filter(a => a.id !== id);
+            render();
+        }
+
+        function updateTotals() {
+            let totalKwh = 0;
+            let villain = null;
+            let maxKwh = -1;
+
+            state.appliances.forEach(app => {
+                const kwh = getMonthlyKwh(app);
+                totalKwh += kwh;
+                if (kwh > maxKwh) {
+                    maxKwh = kwh;
+                    villain = app;
+                }
+            });
+
+            const baseCost = totalKwh * state.kwhPrice;
+            const flagCost = totalKwh * state.tariffFlag;
+            const subtotal = baseCost + flagCost;
+            const taxesCost = subtotal * (state.taxRate / 100);
+            const totalBill = subtotal + taxesCost;
+            const effectiveRate = (state.kwhPrice + state.tariffFlag) * (1 + state.taxRate / 100);
+
+            // Barra inferior
+            document.getElementById('barTotalCost').innerText = formatBRL(totalBill);
+            document.getElementById('barTotalKwh').innerText = `• ${formatNum(totalKwh, 1)} kWh`;
+
+            // Fatura Fictícia
+            document.getElementById('sheetKwh').innerText = `${formatNum(totalKwh, 1)} kWh`;
+            document.getElementById('sheetBaseCost').innerText = formatBRL(baseCost);
+            document.getElementById('sheetFlagName').innerText = state.flagName;
+            document.getElementById('sheetFlagCost').innerText = formatBRL(flagCost);
+            document.getElementById('sheetTaxPct').innerText = state.taxRate;
+            document.getElementById('sheetTaxesCost').innerText = formatBRL(taxesCost);
+            document.getElementById('sheetTotal').innerText = formatBRL(totalBill);
+
+            // Vilão do Consumo
+            const vName = document.getElementById('villainName');
+            const vStats = document.getElementById('villainStats');
+            const vShare = document.getElementById('villainShareLabel');
+            const vCenter = document.getElementById('villainPctCenter');
+
+            if (!villain || totalKwh === 0) {
+                vName.innerText = 'Nenhum aparelho';
+                vStats.innerText = '0 kWh • R$ 0,00';
+                vShare.innerText = '0% do total';
+                vCenter.innerText = '0%';
+            } else {
+                const pct = Math.round((maxKwh / totalKwh) * 100);
+                const scopeText = state.activePreset === 'all' ? 'do total' : 'do cômodo';
+                vName.innerText = villain.name;
+                vStats.innerText = `${formatNum(maxKwh, 1)} kWh • ${formatBRL(maxKwh * effectiveRate)}`;
+                vShare.innerText = `${pct}% ${scopeText}`;
+                vCenter.innerText = `${pct}%`;
+            }
+
+            renderDonutChart(totalKwh);
+            updateComparison();
+        }
+
+        function renderDonutChart(totalKwh) {
+            const ctx = document.getElementById('villainChart').getContext('2d');
+
+            if (state.appliances.length === 0 || totalKwh === 0) {
+                if (chartInstance) {
+                    chartInstance.destroy();
+                    chartInstance = null;
+                }
+                return;
+            }
+
+            const sorted = [...state.appliances].sort((a, b) => getMonthlyKwh(b) - getMonthlyKwh(a));
+            const labels = sorted.map(a => a.name);
+            const data = sorted.map(a => Number(getMonthlyKwh(a).toFixed(2)));
+            const colors = ['#EF4444', '#F59E0B', '#3B82F6', '#10B981', '#8B5CF6', '#EC4899', '#64748B'];
+
+            if (chartInstance) {
+                chartInstance.data.labels = labels;
+                chartInstance.data.datasets[0].data = data;
+                chartInstance.update();
+            } else {
+                chartInstance = new Chart(ctx, {
+                    type: 'doughnut',
+                    data: {
+                        labels,
+                        datasets: [{
+                            data,
+                            backgroundColor: colors,
+                            borderWidth: 2,
+                            borderColor: '#FFFFFF'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '70%',
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    label: (c) => ` ${c.label}: ${c.parsed} kWh`
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        function updateComparison() {
+            const box = document.getElementById('compResult');
+            if (!state.realBill || state.realBill <= 0) {
+                box.classList.add('hidden');
+                return;
+            }
+            box.classList.remove('hidden');
+
+            let totalKwh = 0;
+            state.appliances.forEach(a => totalKwh += getMonthlyKwh(a));
+            const totalBill = totalKwh * (state.kwhPrice + state.tariffFlag) * (1 + state.taxRate / 100);
+            const diff = totalBill - state.realBill;
+
+            if (Math.abs(diff) < 2) {
+                box.className = 'p-2.5 rounded-xl font-semibold text-[11px] bg-emerald-100 text-emerald-900';
+                box.innerText = 'Simulação praticamente igual à sua conta real.';
+            } else if (diff < 0) {
+                box.className = 'p-2.5 rounded-xl font-semibold text-[11px] bg-emerald-100 text-emerald-900';
+                box.innerText = `Simulação ${formatBRL(Math.abs(diff))} abaixo da sua conta real.`;
+            } else {
+                box.className = 'p-2.5 rounded-xl font-semibold text-[11px] bg-amber-100 text-amber-900';
+                box.innerText = `Simulação ${formatBRL(diff)} acima da sua conta real.`;
+            }
+        }
+
+        // Modais & Bottom Sheet
+        function toggleBillSheet() {
+            document.getElementById('billSheet').classList.toggle('hidden-sheet');
+        }
+
+        function openTariffModal() {
+            document.getElementById('tariffModal').classList.remove('hidden');
+        }
+
+        function closeTariffModal() {
+            document.getElementById('tariffModal').classList.add('hidden');
+        }
+
+        function saveTariffConfig() {
+            state.kwhPrice = parseFloat(document.getElementById('kwhInput').value) || 0.85;
+            const sel = document.getElementById('flagSelect');
+            const opt = sel.options[sel.selectedIndex];
+            state.tariffFlag = parseFloat(sel.value) || 0;
+            state.flagName = opt.getAttribute('data-name') || 'Verde';
+            state.taxRate = parseFloat(document.getElementById('taxInput').value) || 22;
+
+            document.getElementById('headerRateLabel').innerText = `${formatBRL(state.kwhPrice)}/kWh • ${state.flagName}`;
+            document.getElementById('headerFlagDot').className = `w-2 h-2 rounded-full ${opt.getAttribute('data-color') || 'bg-emerald-400'}`;
+
+            closeTariffModal();
+            render();
+        }
+
+        function openAddModal() {
+            document.getElementById('addModal').classList.remove('hidden');
+            switchAddTab('catalog');
+        }
+
+        function closeAddModal() {
+            document.getElementById('addModal').classList.add('hidden');
+        }
+
+        function switchAddTab(tab) {
+            const isCat = tab === 'catalog';
+            document.getElementById('catalogPane').classList.toggle('hidden', !isCat);
+            document.getElementById('customPane').classList.toggle('hidden', isCat);
+            document.getElementById('tabCatalog').className = isCat
+                ? 'py-1.5 rounded-lg bg-white text-slate-900 font-bold shadow-2xs'
+                : 'py-1.5 rounded-lg text-slate-500 font-semibold';
+            document.getElementById('tabCustom').className = !isCat
+                ? 'py-1.5 rounded-lg bg-white text-slate-900 font-bold shadow-2xs'
+                : 'py-1.5 rounded-lg text-slate-500 font-semibold';
+        }
+
+        function populateCatalogModal() {
+            const pane = document.getElementById('catalogPane');
+            pane.innerHTML = CATALOG.map(item => {
+                let tag = '';
+                if (item.type === 'cycle') tag = `${formatNum(item.kwhPerCycle, 2)} kWh/ciclo`;
+                else if (item.type === 'minutes') tag = `${item.power}W • min/dia`;
+                else if (item.type === 'fridge') tag = `${item.monthlyKwh} kWh/mês`;
+                else if (item.type === 'ac') tag = `${formatNum(item.kwhPerHour, 2)} kWh/h`;
+                else tag = `${item.power}W • h/dia`;
+
+                return `
+                    <button type="button" onclick="addFromCatalog('${item.key}')" class="w-full p-2.5 rounded-xl bg-slate-50 hover:bg-amber-50 border border-slate-200/80 flex items-center justify-between text-left transition-colors">
+                        <span class="font-bold text-slate-800 truncate pr-2">${item.name}</span>
+                        <span class="text-[10px] font-mono font-semibold text-slate-500 shrink-0">${tag}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function addFromCatalog(key) {
+            const found = CATALOG.find(c => c.key === key);
+            if (!found) return;
+            state.appliances.unshift(createApplianceFromCatalog(found));
+            closeAddModal();
+            render();
+        }
+
+        function toggleCustomInputs() {
+            const type = document.getElementById('customCalcType').value;
+            document.getElementById('customWattsBox').classList.toggle('hidden', type !== 'minutes' && type !== 'hours');
+            document.getElementById('customCycleBox').classList.toggle('hidden', type !== 'cycle');
+            document.getElementById('customFridgeBox').classList.toggle('hidden', type !== 'fridge');
+            document.getElementById('customUsageBox').classList.toggle('hidden', type === 'fridge');
+
+            const label = document.getElementById('customUsageLabel');
+            const input = document.getElementById('customUsageVal');
+            if (type === 'minutes') {
+                label.innerText = 'Minutos por dia';
+                input.step = '5';
+                input.max = '90';
+                input.value = '15';
+            } else if (type === 'hours') {
+                label.innerText = 'Horas por dia';
+                input.step = '0.5';
+                input.max = '24';
+                input.value = '4';
+            } else if (type === 'cycle') {
+                label.innerText = 'Ciclos por mês';
+                input.step = '1';
+                input.max = '30';
+                input.value = '12';
+            }
+        }
+
+        function saveCustomAppliance(e) {
+            e.preventDefault();
+            const type = document.getElementById('customCalcType').value;
+            const name = document.getElementById('customName').value.trim();
+            if (!name) return;
+
+            const newApp = {
+                id: 'custom_' + Date.now(),
+                name,
+                type,
+                icon: type === 'cycle' ? 'washing-machine' : type === 'fridge' ? 'refrigerator' : 'zap'
+            };
+
+            if (type === 'minutes') {
+                newApp.power = parseFloat(document.getElementById('customPower').value) || 1000;
+                newApp.minutes = Math.max(5, Math.min(90, parseInt(document.getElementById('customUsageVal').value) || 15));
+            } else if (type === 'hours') {
+                newApp.power = parseFloat(document.getElementById('customPower').value) || 100;
+                newApp.hours = Math.max(0.5, Math.min(24, parseFloat(document.getElementById('customUsageVal').value) || 4));
+            } else if (type === 'cycle') {
+                newApp.kwhPerCycle = parseFloat(document.getElementById('customKwhCycle').value) || 0.35;
+                newApp.cycles = Math.max(1, Math.min(30, parseInt(document.getElementById('customUsageVal').value) || 12));
+            } else if (type === 'fridge') {
+                newApp.monthlyKwh = parseFloat(document.getElementById('customMonthlyKwh').value) || 36;
+            }
+
+            state.appliances.unshift(newApp);
+            document.getElementById('customName').value = '';
+            closeAddModal();
+            render();
+        }
+    </script>
+</body>
+</html>
